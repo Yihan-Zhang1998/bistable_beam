@@ -20,7 +20,7 @@ function out = solve_elastica_a(S, L, theta)
 %   out.k         - modulus k = sin(theta_t/2)
 %   out.fx, out.fy- the dimensionless functions f_x, f_y
 %   out.checkLHS  - S*f_x(k)          (computed)
-%   out.checkRHS  - L - S*f_y(k)/tanθ (should match checkLHS)
+%   out.checkRHS  - L + S*f_y(k)/tanθ (should match checkLHS)
     arguments
         S    (1,1) double {mustBeFinite, mustBePositive}
         L    (1,1) double {mustBeFinite, mustBeNonnegative}
@@ -30,8 +30,8 @@ function out = solve_elastica_a(S, L, theta)
     if abs(cos(theta)) < 1e-12
         error('theta too close to pi/2 + n*pi; tan(theta) ill-conditioned.');
     end
-    % Root function in k \in (0,1): F(k) = S*fx(k) - (L + S*fy(k)/tan(theta))
-    F = @(k) S*fx_of_k(k) - (L - S*fy_of_k(k)/tan(theta));
+    % Root function in k \in (0,1): enforce S*f_x = L + S*f_y/tan(theta)
+    F = @(k) S*fx_of_k(k) - (L + S*fy_of_k(k)/tan(theta));
     % Find a bracket with sign change on (0,1)
     ks = linspace(1e-6, 1-1e-6, 2000);
     vals = arrayfun(F, ks);
@@ -44,6 +44,12 @@ function out = solve_elastica_a(S, L, theta)
         [~, j] = min(abs(vals));
         k0 = ks(j);
         k = fzero(F, k0);
+    end
+    if ~(k > 0 && k < 1)
+        error('Failed to find a physical solution with k in (0,1).');
+    end
+    if abs(F(k)) > 1e-10 * max(1, abs(S*fx_of_k(k)))
+        error('No consistent solution found: residual %.3g too large.', F(k));
     end
     % Compute outputs
     m        = k.^2;
